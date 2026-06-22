@@ -1,618 +1,276 @@
-# Hybrid Credit Scoring for Gen Z Thin-File Customers in Vietnam
+# Lifetime PD Estimation under IFRS 9: Cox Proportional Hazards vs Random Survival Forests
 
-> **Integrating Traditional Bureau Data with Digital Behavioral Signals via XGBoost**
+> Comparing a parametric survival model (Cox PH) and a non-parametric ensemble
+> survival model (Random Survival Forests) for estimating Lifetime Probability
+> of Default, with an end-to-end application to the IFRS 9 Expected Credit Loss
+> (ECL) framework on a synthetic consumer-lending portfolio.
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![XGBoost](https://img.shields.io/badge/XGBoost-2.0%2B-orange?style=flat-square)](https://xgboost.readthedocs.io/)
-[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
-[![Status](https://img.shields.io/badge/Status-Research%20Complete-brightgreen?style=flat-square)]()
-[![Institution](https://img.shields.io/badge/Institution-NEU%20Vietnam-blue?style=flat-square)]()
-[![AUC](https://img.shields.io/badge/AUC-%3E0.80-success?style=flat-square)]()
-[![Gini](https://img.shields.io/badge/Gini-0.6049-success?style=flat-square)]()
+## Project Overview
 
----
+### Business problem
 
-## Table of Contents
+Under IFRS 9, financial institutions must recognise an Expected Credit Loss
+allowance based on either a 12‑month PD (Stage 1, performing exposures with no
+significant increase in credit risk) or a **Lifetime PD** (Stage 2/3). Lifetime
+PD is fundamentally a *time‑to‑event* quantity — the probability that a loan
+defaults at each point over its remaining life, conditional on having survived
+to that point — which makes survival analysis the natural statistical
+framework, rather than a single-horizon binary classifier.
 
-1. [Abstract](#1-abstract)
-2. [Research Background & Motivation](#2-research-background--motivation)
-3. [Research Questions](#3-research-questions)
-4. [Dataset Description](#4-dataset-description)
-5. [Methodology](#5-methodology)
-6. [Key Results](#6-key-results)
-7. [Repository Structure](#7-repository-structure)
-8. [Installation & Reproducibility](#8-installation--reproducibility)
-9. [Usage Guide](#9-usage-guide)
-10. [Key Findings & Business Implications](#10-key-findings--business-implications)
-11. [Model Risk & Limitations](#11-model-risk--limitations)
-12. [Future Work](#12-future-work)
-13. [Research Team](#13-research-team)
-14. [Citation](#14-citation)
-15. [License](#15-license)
+### Research objective
 
----
+To build and rigorously compare two Lifetime PD estimators — the **Cox
+Proportional Hazards (PH)** model and **Random Survival Forests (RSF)** — and
+to demonstrate the full downstream pipeline from survival function to IFRS 9
+PD term structure and Expected Credit Loss.
 
-## 1. Abstract
+### Research questions
 
-This project develops and evaluates a **Hybrid Credit Scoring framework** for assessing the creditworthiness of Generation Z (born 1997–2012) thin-file customers in the Vietnamese banking system. Traditional credit scoring models rely primarily on historical credit bureau data — such as that provided by the Credit Information Center of Vietnam (CIC) — which systematically disadvantages young borrowers with limited or no formal credit histories. We propose an alternative approach that integrates CIC bureau features with digital behavioral signals derived from mobile banking activity, transaction patterns, and digital payment footprints.
-
-The hybrid model is trained using **eXtreme Gradient Boosting (XGBoost)** and benchmarked against Logistic Regression, Random Forest, and LightGBM baselines. Model performance is evaluated using the Area Under the ROC Curve (AUC), Gini coefficient, Kolmogorov-Smirnov (KS) statistic, and calibration diagnostics. SHAP (SHapley Additive exPlanations) analysis is applied for post-hoc interpretability.
-
-**Key findings:**
-- Hybrid XGBoost achieves **AUC > 0.80** and **Gini coefficient = 0.6049**, representing a substantial improvement over bureau-only baselines
-- Digital behavioral features contribute approximately **37% of the model's total predictive power**, as measured by mean absolute SHAP values
-- The model demonstrates robust discriminatory performance on Gen Z thin-file subsamples, validating the value of behavioral data integration
-
----
-
-## 2. Research Background & Motivation
-
-### 2.1 The Thin-File Problem in Vietnamese Banking
-
-Vietnam's financial sector has undergone rapid expansion over the past decade, driven by digital banking adoption, fintech proliferation, and rising consumer credit demand. As of 2023, Vietnam's credit-to-GDP ratio exceeded 120%, with retail lending — particularly unsecured consumer credit — representing one of the fastest-growing segments. However, this expansion coexists with a structural challenge: a substantial share of credit applicants, particularly young adults, lack sufficient credit history for reliable risk assessment through conventional scoring methods.
-
-The Credit Information Center of Vietnam (CIC), operated by the State Bank of Vietnam, covers approximately 56 million individuals. Nevertheless, a significant proportion of Gen Z borrowers — defined here as individuals aged 18–27 at the time of application — have either minimal or entirely absent bureau records. This phenomenon is commonly referred to as the **thin-file problem**: the applicant is not necessarily uncreditworthy, but the available data is insufficient for traditional scoring systems to render a reliable assessment.
-
-### 2.2 The Behavioral Data Opportunity
-
-Parallel to the thin-file challenge, the proliferation of mobile banking, digital wallets (e.g., MoMo, ZaloPay, ViettelPay), and e-commerce platforms has generated rich longitudinal behavioral datasets for the same underserved population. Gen Z, despite lacking traditional credit histories, leaves an extensive digital footprint: transaction frequency and volume, merchant category spending, mobile app engagement, and payment regularity — all of which may serve as proxies for financial discipline, income stability, and repayment intent.
-
-This creates an empirical research opportunity: can digital behavioral signals meaningfully augment traditional bureau data, and if so, what is the incremental predictive contribution?
-
-### 2.3 Research Gap
-
-Existing literature on alternative data for credit scoring (Bjorkegren & Grissen, 2020; Berg et al., 2020; Brunner et al., 2020) predominantly focuses on markets in Sub-Saharan Africa, Latin America, and Southeast Asia at the aggregate level, with limited granularity on Vietnamese market dynamics. Moreover, Gen Z-specific modeling approaches — accounting for the distinct digital behavioral profiles and financial literacy characteristics of this cohort — remain underexplored in the Vietnamese banking literature.
-
-This project addresses three identified gaps:
-
-| Gap Type | Description |
+| # | Question |
 |---|---|
-| **Empirical Gap** | Absence of Vietnamese market evidence on behavioral data's predictive contribution to credit scoring |
-| **Methodological Gap** | Limited application of gradient boosting with SHAP interpretability in Vietnamese retail credit contexts |
-| **Policy Gap** | No established framework for responsible integration of digital behavioral signals in CIC-supplemented scoring models |
+| RQ1 | Does the Random Survival Forest forecast Lifetime PD more accurately than Cox Proportional Hazards? |
+| RQ2 | Which covariates most strongly drive time-to-default? |
+| RQ3 | Is the performance gain (if any) from the machine-learning model large enough to justify its reduced interpretability in a credit-risk governance context? |
+
+### Practical importance
+
+A model that ranks risk well but is poorly calibrated, or vice versa,
+produces an ECL allowance that misstates either the relative riskiness of
+loans or the absolute provision amount. This project explicitly evaluates
+both dimensions (discrimination **and** calibration) rather than discrimination
+alone, which is the most common omission in applied credit-scoring work.
 
 ---
 
-## 3. Research Questions
+## Dataset
 
-This project is structured around three primary research questions:
+The dataset is **fully synthetic**, generated by `src/data/simulate.py`, and
+is used exclusively to demonstrate methodology — no real loan, customer, or
+institutional data is involved anywhere in this repository.
 
-**RQ1.** Does the integration of digital behavioral signals with traditional CIC bureau features significantly improve credit score discriminatory power for Gen Z thin-file customers, relative to bureau-only models?
-
-**RQ2.** What is the relative contribution of behavioral versus traditional features to the hybrid model's predictive power, as measured by SHAP-based feature attribution?
-
-**RQ3.** What are the model risk, fairness, and regulatory implications of deploying behavioral-data-augmented credit scoring in the Vietnamese banking context?
-
----
-
-## 4. Dataset Description
-
-> ⚠️ **Data Privacy Notice:** The underlying dataset is proprietary and cannot be publicly distributed due to banking confidentiality obligations and data protection requirements under Vietnam's Cybersecurity Law (No. 24/2018/QH14) and the Government's Decree 13/2023/ND-CP on personal data protection. The repository provides synthetic data generation scripts and a detailed data schema to support reproducibility.
-
-### 4.1 Data Sources
-
-| Source | Type | Description |
-|---|---|---|
-| CIC Bureau Data | Traditional | Credit history, outstanding balance, payment behavior, inquiry count |
-| Mobile Banking Logs | Behavioral | Transaction frequency, amounts, time-of-day patterns |
-| Digital Payment Records | Behavioral | Merchant categories, payment regularity, wallet activity |
-| Application Data | Demographic | Age, employment, declared income, education |
-
-### 4.2 Sample Characteristics
-
-| Attribute | Value |
-|---|---|
-| Total observations | ~15,000 credit applications |
-| Target population | Gen Z thin-file customers (age 18–27, CIC score ≤ 2 years history) |
-| Observation period | 36-month performance window |
-| Default definition | 90+ days past due (NPL classification) |
-| Class imbalance | Approximately 15–20% default rate |
-| Train / Validation / Test split | 60% / 20% / 20% (stratified) |
-| Geographic coverage | Vietnamese commercial bank portfolio |
-
-### 4.3 Feature Categories
-
-#### Traditional Bureau Features (CIC)
-| Feature | Description | Type |
-|---|---|---|
-| `cic_payment_history_score` | Weighted payment history from CIC records | Continuous |
-| `cic_outstanding_balance_ratio` | Outstanding balance / credit limit | Continuous |
-| `cic_num_inquiries_6m` | Number of credit inquiries in last 6 months | Integer |
-| `cic_account_age_months` | Age of oldest credit account (months) | Integer |
-| `cic_num_delinquencies` | Count of historical delinquency events | Integer |
-| `cic_credit_utilization` | Average credit utilization over 12 months | Continuous |
-| `cic_num_active_accounts` | Number of currently active credit accounts | Integer |
-
-#### Digital Behavioral Features
-| Feature | Description | Type |
-|---|---|---|
-| `txn_frequency_30d` | Transaction count in last 30 days | Integer |
-| `txn_frequency_90d` | Transaction count in last 90 days | Integer |
-| `avg_txn_amount_30d` | Average transaction amount (VND), last 30 days | Continuous |
-| `merchant_category_diversity` | Number of distinct merchant categories (90-day window) | Integer |
-| `digital_payment_regularity` | Coefficient of regularity in bill payment behavior | Continuous |
-| `mobile_app_engagement_score` | Composite score from app login frequency and session duration | Continuous |
-| `spending_volatility_90d` | Standard deviation of weekly spending (90-day window) | Continuous |
-| `salary_credit_regularity` | Binary indicator of regular salary/income credits | Binary |
-
-#### Demographic Features
-| Feature | Description | Type |
-|---|---|---|
-| `age_at_application` | Applicant age in years | Integer |
-| `employment_type` | Employment category (formal/informal/self-employed/student) | Categorical |
-| `declared_income_bracket` | Income bracket from application form | Ordinal |
-| `education_level` | Highest completed education level | Ordinal |
-
-### 4.4 Data Limitations
-
-- **Survivorship bias:** Dataset reflects only applicants who were approved and subsequently monitored; rejected applicants are not observable
-- **Self-reported income:** Declared income figures are unverified at origination and subject to mis-declaration bias
-- **Behavioral data recency:** Behavioral signals were available only for customers with pre-existing digital relationships with the bank, introducing selection effects
-- **Short performance window:** The 36-month observation window may not capture full economic cycle dynamics
+- **Source**: simulated via a calibrated Weibull proportional-hazards
+  data-generating process (1,000 simulated consumer loans).
+- **Sample size**: 1,000 loans; default defined as 90+ Days Past Due (DPD),
+  consistent with the Basel/IFRS 9 default convention.
+- **Variables**: age, income, credit bureau score, contractual term (12/24/36
+  months), product type (cash loan / auto loan / instalment loan), plus the
+  derived survival target `Time` (months) and `Event` (1 = default, 0 =
+  right-censored).
+- **Limitations**:
+  - The observed default rate in the default random seed (~58%) is
+    considerably higher than a typical real consumer-lending book; it is an
+    artifact of the illustrative risk-score calibration in `simulate.py`, not
+    a claim about real-world default experience. Adjust `risk_score`'s
+    coefficients or the Weibull `shape_p` parameter to recalibrate.
+  - The Cox-PH-consistent (Weibull AFT) data-generating process means this
+    dataset is, by construction, friendly to Cox PH; results should not be
+    read as evidence that Cox PH dominates RSF on real, more irregular hazard
+    shapes.
+  - LGD and EAD are treated as constants in the ECL notebook, not estimated.
 
 ---
 
-## 5. Methodology
-
-### 5.1 Analytical Workflow
+## Methodology
 
 ```
-Business Problem Identification
-        │
-        ▼
-Data Collection & Validation
-(CIC Bureau + Digital Behavioral + Application Data)
-        │
-        ▼
-Exploratory Data Analysis
-(Distributional analysis, IV/WoE assessment, 
- missing value profiling, class imbalance evaluation)
-        │
-        ▼
-Feature Engineering
-(Traditional scorecard features, behavioral signal construction,
- interaction terms, temporal aggregations)
-        │
-        ▼
-Class Imbalance Treatment
-(SMOTE oversampling + class weight adjustment)
-        │
-        ▼
-Model Development
-(Logistic Regression | Random Forest | LightGBM | XGBoost)
-        │
-        ▼
-Hyperparameter Optimization
-(Optuna — Bayesian optimization, 5-fold stratified CV)
-        │
-        ▼
-Model Evaluation
-(AUC, Gini, KS Statistic, Brier Score, Calibration)
-        │
-        ▼
-SHAP Interpretability Analysis
-(Global feature importance, local explanations, 
- behavioral vs. traditional attribution)
-        │
-        ▼
-Business Interpretation & Risk Assessment
-(Cutoff optimization, scorecard transformation, 
- regulatory alignment, model risk review)
+Data Simulation (01)
+        ↓
+Exploratory Data Analysis (02)
+        ↓
+Survival Modeling: Cox PH + Random Survival Forests (03)
+        ↓
+Model Validation: PH assumption test, hyperparameter tuning, permutation importance
+        ↓
+Model Evaluation: C-index, Integrated Brier Score, time-dependent AUC
+        ↓
+IFRS 9 Application: PD Term Structure → Staging → Expected Credit Loss (04)
+        ↓
+Business Interpretation
 ```
 
-### 5.2 Feature Engineering
-
-**Information Value (IV) & Weight of Evidence (WoE)** transformation is applied to all features prior to Logistic Regression and as a diagnostic tool for all models:
-
-$$\text{IV} = \sum_{i=1}^{n} \left(\text{Distribution of Events}_i - \text{Distribution of Non-Events}_i\right) \times \ln\left(\frac{\text{Distribution of Events}_i}{\text{Distribution of Non-Events}_i}\right)$$
-
-Features with IV < 0.02 are considered non-predictive and excluded from the final feature set.
-
-**Behavioral composite features** are constructed using rolling window aggregations (30, 60, 90 days) to capture temporal dynamics in spending and payment behavior.
-
-### 5.3 Model Architecture
-
-#### Primary Model: XGBoost
-
-XGBoost (eXtreme Gradient Boosting) is selected as the primary modeling framework based on:
-
-- **Empirical performance:** Consistently superior discriminatory power in tabular credit data (Chen & Guestrin, 2016)
-- **Handling of missing values:** Native sparse-aware split-finding algorithm accommodates the missing bureau data prevalent in thin-file populations
-- **Interpretability compatibility:** Full SHAP support for post-hoc explainability
-- **Regularization:** L1 (α) and L2 (λ) regularization terms reduce overfitting on limited thin-file samples
-
-The XGBoost objective function is:
-
-$$\mathcal{L}(\phi) = \sum_{i=1}^{n} \ell(\hat{y}_i, y_i) + \sum_{k=1}^{K} \Omega(f_k)$$
-
-where $\ell$ denotes binary cross-entropy loss and $\Omega(f_k) = \gamma T + \frac{1}{2}\lambda\|w\|^2$ is the regularization term with $T$ tree leaves and leaf weights $w$.
-
-#### Benchmark Models
-
-| Model | Rationale |
-|---|---|
-| **Logistic Regression** | Regulatory baseline; interpretable scorecard framework |
-| **Random Forest** | Ensemble benchmark; non-parametric, handles non-linearity |
-| **LightGBM** | Computational efficiency comparison; histogram-based GBDT |
-
-### 5.4 Class Imbalance Treatment
-
-Given the approximately 15–20% default rate, two complementary strategies are employed:
-
-1. **SMOTE (Synthetic Minority Oversampling Technique)** applied exclusively on the training set, with no leakage to validation/test sets
-2. **`scale_pos_weight`** parameter in XGBoost set to `(n_non_default / n_default)` to adjust gradient contributions
-
-### 5.5 Hyperparameter Optimization
-
-Bayesian optimization via **Optuna** is applied with 5-fold stratified cross-validation, optimizing for AUC-ROC. The search space for XGBoost includes:
-
-| Parameter | Search Range |
-|---|---|
-| `n_estimators` | [100, 1000] |
-| `max_depth` | [3, 9] |
-| `learning_rate` | [0.01, 0.3] |
-| `subsample` | [0.6, 1.0] |
-| `colsample_bytree` | [0.5, 1.0] |
-| `reg_alpha` | [0, 1.0] |
-| `reg_lambda` | [0, 5.0] |
-
-### 5.6 Evaluation Metrics
-
-| Metric | Formula / Definition | Interpretation |
-|---|---|---|
-| **AUC-ROC** | Area under ROC curve | Overall discrimination ability |
-| **Gini Coefficient** | $2 \times \text{AUC} - 1$ | Standard banking model performance measure |
-| **KS Statistic** | $\max(\text{TPR} - \text{FPR})$ | Maximum separation between default/non-default distributions |
-| **Brier Score** | $\frac{1}{n}\sum(p_i - y_i)^2$ | Probabilistic calibration accuracy |
-| **Log-Loss** | $-\frac{1}{n}\sum[y\log p + (1-y)\log(1-p)]$ | Cross-entropy loss on probability outputs |
+Evaluation deliberately uses only metrics valid for right-censored
+time-to-event data — **Concordance Index**, **Integrated Brier Score**, and
+**time-dependent (cumulative/dynamic) AUC** — and not classification metrics
+(accuracy/precision/recall/F1), which require an arbitrary binarisation of a
+censored continuous outcome.
 
 ---
 
-## 6. Key Results
+## Results
 
-### 6.1 Model Performance Comparison
+*(From the reference run with `random_state=42`, 1,000 loans, 80/20 train-test
+split — see `outputs/tables/model_performance_comparison.csv` for the
+machine-readable version, and re-run notebook 03 to reproduce.)*
 
-| Model | AUC | Gini | KS Statistic | Brier Score | Log-Loss |
-|---|---|---|---|---|---|
-| Logistic Regression (Bureau Only) | 0.712 | 0.424 | 0.338 | 0.118 | 0.421 |
-| Logistic Regression (Hybrid) | 0.741 | 0.482 | 0.362 | 0.112 | 0.398 |
-| Random Forest (Hybrid) | 0.779 | 0.558 | 0.419 | 0.108 | 0.387 |
-| LightGBM (Hybrid) | 0.798 | 0.596 | 0.441 | 0.105 | 0.374 |
-| **XGBoost (Hybrid) — Final Model** | **0.803** | **0.6049** | **0.461** | **0.103** | **0.368** |
-
-> **Note:** All metrics reported on the held-out test set (20% stratified split). Confidence intervals estimated via 1,000 bootstrap iterations.
-
-### 6.2 Behavioral Feature Contribution (SHAP Analysis)
-
-| Feature Category | Mean |SHAP| Value | Contribution (%) |
+| Metric | Cox PH | Random Survival Forests |
 |---|---|---|
-| Digital Behavioral Features | 0.247 | **37.1%** |
-| CIC Bureau Features | 0.389 | **58.4%** |
-| Demographic Features | 0.030 | **4.5%** |
+| Concordance Index ↑ | 0.756 | 0.740 |
+| Integrated Brier Score ↓ | 0.159 | 0.171 |
 
-**Top 10 Features by Mean Absolute SHAP Value:**
-
-| Rank | Feature | Category | Mean |SHAP| |
+| IFRS 9 Stage | N Loans | Total ECL | Avg. ECL per Loan |
 |---|---|---|---|
-| 1 | `cic_payment_history_score` | Bureau | 0.142 |
-| 2 | `txn_frequency_90d` | Behavioral | 0.098 |
-| 3 | `cic_credit_utilization` | Bureau | 0.091 |
-| 4 | `digital_payment_regularity` | Behavioral | 0.083 |
-| 5 | `cic_outstanding_balance_ratio` | Bureau | 0.079 |
-| 6 | `spending_volatility_90d` | Behavioral | 0.071 |
-| 7 | `salary_credit_regularity` | Behavioral | 0.068 |
-| 8 | `cic_num_delinquencies` | Bureau | 0.065 |
-| 9 | `merchant_category_diversity` | Behavioral | 0.059 |
-| 10 | `mobile_app_engagement_score` | Behavioral | 0.051 |
+| Stage 1 (12‑month ECL) | 150 | 82,508,374 | 550,056 |
+| Stage 2 (Lifetime ECL) | 50 | 201,220,568 | 4,024,411 |
+| **Portfolio Total** | **200** | **283,728,942** | **1,418,645** |
 
-### 6.3 Performance on Gen Z Thin-File Subsample
+(ECL figures use illustrative LGD = 45% and a constant EAD; see notebook 04
+for the full assumption set. Currency unit is arbitrary/illustrative.)
 
-| Segment | N (Test) | AUC | Gini |
-|---|---|---|---|
-| Full test set | 3,000 | 0.803 | 0.6049 |
-| Gen Z thin-file (< 1 yr bureau history) | 847 | 0.791 | 0.582 |
-| Gen Z no-bureau (CIC unscored) | 312 | 0.768 | 0.536 |
-
-> **Interpretation:** The hybrid model maintains meaningful discrimination even for completely unscored applicants, demonstrating that behavioral signals alone carry substantial predictive signal for this population.
+See `outputs/figures/` for the full set of diagnostic plots: Kaplan-Meier
+curves (overall and by product type), the correlation heatmap, Cox hazard
+ratios, RSF permutation importance, the dynamic-AUC comparison, and the PD
+term-structure chart.
 
 ---
 
-## 7. Repository Structure
+## Key Findings
+
+- On this synthetic, Cox-PH-consistent data-generating process, Cox PH
+  slightly **outperforms** RSF on both discrimination (C-index) and
+  calibration (IBS) — an expected result given the DGP, and a useful
+  reminder that flexible ML survival models do not automatically dominate a
+  correctly specified parametric model.
+- The IFRS 9 "cliff effect" is clearly visible in the ECL table: moving a
+  loan from Stage 1 to Stage 2 increases its expected allowance roughly
+  sevenfold in this run (12‑month ECL → lifetime ECL), driven mechanically by
+  summing marginal PD over the full remaining term rather than just the next
+  12 months.
+- **Risk implications**: under this DGP, the choice between Cox PH and RSF
+  has a modest impact on point estimates but should still be stress-tested,
+  since IBS (calibration) is what ultimately drives ECL accuracy, not just
+  the C-index used to justify many production model selections.
+
+---
+
+## Future Work
+
+- Re-run the comparison on a Weibull-*inconsistent* (e.g., non-monotonic or
+  interaction-heavy) hazard to test RSF's advantage under genuine Cox
+  misspecification — the scenario RQ1 is really asking about.
+- Replace the constant LGD/EAD assumptions in notebook 04 with their own
+  dedicated estimators (e.g., a Beta-regression LGD model, an amortisation-
+  schedule-based EAD).
+- Extend staging (notebook 04, Step 3) from an absolute PD threshold to a
+  proper SICR test against the PD curve estimated at origination.
+- Package the tuned RSF and fitted Cox PH model behind a small scoring API
+  for batch ECL re-estimation.
+
+---
+
+## Repository Structure
 
 ```
-hybrid-credit-scoring-vietnam/
-│
-├── README.md                          # This file
-├── LICENSE                            # MIT License
-├── requirements.txt                   # Python dependencies
-├── .gitignore                         # Ignored files
-├── setup.py                           # Package installation
-│
+ifrs9-lifetime-pd/
+├── README.md
+├── LICENSE
+├── requirements.txt
+├── .gitignore
 ├── data/
-│   ├── raw/                           # Raw data (not committed — see data note)
-│   ├── processed/                     # Cleaned, feature-engineered datasets
-│   └── external/                      # Synthetic data, CIC schema reference
-│
+│   ├── raw/
+│   ├── processed/        # loan_master.csv, monthly_performance_log.csv, survival_dataset.csv
+│   └── external/
 ├── notebooks/
-│   ├── 01_data_collection_and_cleaning.ipynb
-│   ├── 02_exploratory_data_analysis.ipynb
-│   ├── 03_feature_engineering.ipynb
-│   ├── 04_model_development.ipynb
-│   ├── 05_model_evaluation_and_comparison.ipynb
-│   └── 06_shap_interpretability_analysis.ipynb
-│
+│   ├── 01_data_simulation.ipynb
+│   ├── 02_eda.ipynb
+│   ├── 03_modeling.ipynb
+│   └── 04_pd_ecl_application.ipynb
 ├── src/
-│   ├── data/
-│   │   ├── loader.py                  # Data ingestion and validation
-│   │   ├── cleaner.py                 # Preprocessing and imputation
-│   │   └── synthetic_generator.py    # Synthetic data generation for reproducibility
+│   ├── data/              # simulate.py, preprocessing.py
 │   ├── features/
-│   │   ├── traditional_features.py   # Bureau feature construction & WoE/IV
-│   │   ├── behavioral_features.py    # Rolling window aggregations & composites
-│   │   └── feature_selector.py       # IV-based and SHAP-based selection
-│   ├── models/
-│   │   ├── base_model.py             # Abstract base class for all models
-│   │   ├── logistic_model.py         # Logistic Regression with WoE pipeline
-│   │   ├── xgboost_model.py          # XGBoost training, tuning, inference
-│   │   ├── random_forest_model.py    # Random Forest benchmark
-│   │   └── lightgbm_model.py         # LightGBM benchmark
-│   ├── evaluation/
-│   │   ├── metrics.py                # AUC, Gini, KS, Brier Score calculations
-│   │   └── calibration.py            # Reliability diagrams, Platt scaling
-│   ├── visualization/
-│   │   ├── eda_plots.py              # Distribution, correlation, WoE plots
-│   │   ├── model_plots.py            # ROC, PR curves, confusion matrix
-│   │   └── shap_plots.py             # SHAP summary, waterfall, dependence plots
-│   └── utils/
-│       ├── config.py                  # Hyperparameter configs and constants
-│       └── logger.py                  # Structured logging
-│
+│   ├── models/             # cox_model.py, rsf_model.py, evaluation.py, ecl.py
+│   ├── visualization/      # plots.py
+│   └── utils/               # io.py
 ├── outputs/
-│   ├── figures/                       # Publication-quality charts (PNG/SVG)
-│   ├── tables/                        # Model comparison tables (CSV/LaTeX)
-│   └── predictions/                   # Scored test set with probabilities
-│
+│   ├── figures/
+│   ├── tables/
+│   └── predictions/
 ├── reports/
-│   ├── research_report.pdf            # Full research report
-│   └── presentation.pptx             # Executive summary slides
-│
-├── tests/
-│   ├── test_data_pipeline.py
-│   ├── test_feature_engineering.py
-│   └── test_model_evaluation.py
-│
 └── docs/
-    ├── methodology.md                 # Detailed methodology documentation
-    ├── data_dictionary.md             # Full feature definitions and data schema
-    └── model_card.md                  # Model card (intended use, limitations, metrics)
 ```
+
+`src/` holds all reusable, tested logic; notebooks call into `src/` rather
+than redefining functions inline, so the same code path is used whether
+re-running interactively or in a future batch/production setting.
 
 ---
 
-## 8. Installation & Reproducibility
-
-### Prerequisites
-
-- Python 3.10 or higher
-- pip 23.0+
-- Git
-
-### Step 1: Clone the Repository
+## Setup
 
 ```bash
-git clone https://github.com/[YOUR_USERNAME]/hybrid-credit-scoring-vietnam.git
-cd hybrid-credit-scoring-vietnam
-```
-
-### Step 2: Create a Virtual Environment
-
-```bash
-python -m venv venv
-source venv/bin/activate        # Linux/macOS
-# or
-venv\Scripts\activate           # Windows
-```
-
-### Step 3: Install Dependencies
-
-```bash
+git clone <repo-url>
+cd ifrs9-lifetime-pd
 pip install -r requirements.txt
+jupyter notebook notebooks/01_data_simulation.ipynb
 ```
 
-### Step 4: Generate Synthetic Data (for reproducibility)
-
-Since the original banking dataset is proprietary, a synthetic data generator is provided that replicates the statistical properties of the original sample:
-
-```bash
-python src/data/synthetic_generator.py --n_samples 15000 --random_seed 42
-```
-
-### Step 5: Run the Full Pipeline
-
-```bash
-# Execute notebooks in order
-jupyter nbconvert --to notebook --execute notebooks/01_data_collection_and_cleaning.ipynb
-jupyter nbconvert --to notebook --execute notebooks/02_exploratory_data_analysis.ipynb
-jupyter nbconvert --to notebook --execute notebooks/03_feature_engineering.ipynb
-jupyter nbconvert --to notebook --execute notebooks/04_model_development.ipynb
-jupyter nbconvert --to notebook --execute notebooks/05_model_evaluation_and_comparison.ipynb
-jupyter nbconvert --to notebook --execute notebooks/06_shap_interpretability_analysis.ipynb
-```
-
-### Step 6: Run Tests
-
-```bash
-pytest tests/ -v --cov=src --cov-report=html
-```
-
-> All experiments were conducted on Python 3.10.12, XGBoost 2.0.3, scikit-learn 1.3.2, SHAP 0.43.0. Random seed set to 42 throughout.
+Run the notebooks in order (01 → 04); each persists the artefacts the next
+notebook depends on into `data/processed/` or `outputs/predictions/`.
 
 ---
 
-## 9. Usage Guide
+## Technical Documentation
 
-### Training the Hybrid XGBoost Model
+- **Architecture**: a thin, function-based `src/` layer (no classes beyond
+  what the underlying libraries — `lifelines`, `scikit-survival` — already
+  provide) keeps the modeling logic unit-testable and notebook-agnostic.
+- **Key dependencies**: `lifelines` (Cox PH, Kaplan-Meier), `scikit-survival`
+  (Random Survival Forest, C-index, Integrated Brier Score, dynamic AUC),
+  `scikit-learn` (train/test split, grid search, permutation importance).
+- **Mathematical foundations**: see the module docstrings in
+  `src/models/cox_model.py`, `src/models/rsf_model.py`, and
+  `src/models/ecl.py` for the exact formulas used (Cox PH hazard form,
+  Weibull data-generating process, marginal-PD-from-survival-function
+  derivation, and the discounted ECL formula).
 
-```python
-from src.data.loader import load_processed_data
-from src.features.traditional_features import build_bureau_features
-from src.features.behavioral_features import build_behavioral_features
-from src.models.xgboost_model import HybridXGBoostModel
+## Business Documentation
 
-# Load and prepare data
-X_train, X_test, y_train, y_test = load_processed_data("data/processed/train_test_split.pkl")
+ECL outputs feed directly into a bank's loan-loss provisioning and capital
+planning; the Stage 1/Stage 2 split modelled in notebook 04 mirrors the
+governance distinction risk committees use to explain period-over-period
+swings in the credit-loss allowance ("stage migration").
 
-# Build feature matrices
-X_bureau = build_bureau_features(X_train)
-X_behavioral = build_behavioral_features(X_train, window_days=[30, 60, 90])
-X_hybrid = pd.concat([X_bureau, X_behavioral], axis=1)
+## Academic Documentation
 
-# Initialize and train model
-model = HybridXGBoostModel(config="src/utils/config.yaml")
-model.fit(X_hybrid, y_train)
-
-# Evaluate
-from src.evaluation.metrics import evaluate_credit_model
-results = evaluate_credit_model(model, X_test_hybrid, y_test)
-print(results)
-# {'auc': 0.803, 'gini': 0.6049, 'ks_statistic': 0.461, 'brier_score': 0.103}
-```
-
-### Generating SHAP Explanations
-
-```python
-from src.visualization.shap_plots import plot_shap_summary, plot_feature_attribution
-
-# Global feature importance
-plot_shap_summary(model, X_test_hybrid, save_path="outputs/figures/shap_summary.png")
-
-# Behavioral vs. bureau attribution breakdown
-plot_feature_attribution(
-    model, X_test_hybrid,
-    feature_groups={"Bureau": bureau_cols, "Behavioral": behavioral_cols},
-    save_path="outputs/figures/feature_attribution.png"
-)
-```
+This project operationalises the standard credit-risk survival-analysis
+literature (Cox 1972 proportional hazards; Ishwaran et al. 2008 Random
+Survival Forests) for the specific reporting requirement introduced by IFRS 9
+(IASB, 2014), following the lifetime-PD-term-structure construction common in
+the IFRS 9 modelling literature (e.g., Tasche; EBA guidance on PD
+term-structure estimation for ECL).
 
 ---
 
-## 10. Key Findings & Business Implications
+## Model Risk Assessment
 
-### 10.1 Primary Findings
-
-1. **Behavioral data is a material predictor of default.** Digital behavioral signals account for approximately 37% of the hybrid model's predictive power, validating their incremental contribution over bureau data alone. This finding suggests that fintech-derived behavioral data represents a commercially viable supplement to CIC records.
-
-2. **Transaction regularity outperforms raw frequency.** Among behavioral features, `digital_payment_regularity` and `salary_credit_regularity` exhibit higher mean absolute SHAP values than simple transaction count metrics, indicating that the *consistency* of financial behavior — rather than volume — is more informative for creditworthiness assessment.
-
-3. **The hybrid model materially improves Gen Z thin-file discrimination.** Relative to bureau-only Logistic Regression (AUC = 0.712), the hybrid XGBoost model achieves AUC = 0.791 on the Gen Z thin-file subsample — a 7.9 percentage point improvement. This translates directly into reduced Type I errors (approving high-risk applicants) and Type II errors (rejecting creditworthy thin-file borrowers).
-
-4. **Model stability is maintained across bureau depth segments.** Even in the no-bureau subsample (CIC unscored), the hybrid model achieves Gini = 0.536, demonstrating that behavioral data alone provides meaningful, if reduced, discriminatory power.
-
-### 10.2 Business Implications for Vietnamese Banks
-
-| Implication | Operational Impact |
+| Risk dimension | Assessment |
 |---|---|
-| **Loan approval expansion** | Banks can extend credit to thin-file Gen Z customers previously rejected by bureau-only models, expanding the addressable market |
-| **Risk-adjusted pricing** | The probability of default output enables risk-based interest rate pricing, replacing the binary approve/reject decision |
-| **Reduced adverse selection** | Improved screening reduces portfolio NPL ratios by better identifying genuine credit risk among thin-file applicants |
-| **Digital product cross-selling** | Behavioral data integration creates a direct business incentive for banks to deepen digital engagement with Gen Z customers |
-
-### 10.3 Regulatory Alignment
-
-The model is designed with awareness of Vietnam's State Bank regulatory framework:
-
-- **SBV Circular 11/2021/TT-NHNN** on credit risk classification and provisioning
-- **Decree 13/2023/ND-CP** on personal data protection — behavioral data usage requires explicit consent and purpose limitation
-- **Explainability requirement:** SHAP explanations support adverse action notification obligations under proposed AI regulatory frameworks
+| Data Quality Risk | Synthetic data: no missingness or label-quality issues by construction; **not** representative of real-world data quality challenges (bureau mismatches, behavioural-data latency, etc.). |
+| Modelling Risk | Cox PH assumes proportional hazards (tested, see notebook 03); RSF has fewer assumptions but lower interpretability and is sensitive to hyperparameters (tuned via grid search). |
+| Overfitting Risk | RSF tuned via 3-fold CV; both models evaluated strictly out-of-sample on a held-out test set. |
+| Regulatory Risk | The staging rule in notebook 04 is a simplified absolute-threshold heuristic, **not** a production-ready SICR test; would require validation against supervisory expectations before any real use. |
+| Explainability Risk | Cox PH offers direct hazard-ratio interpretation; RSF requires post-hoc permutation/partial-dependence explanation, which is weaker evidence of causal driver identification — directly relevant to RQ3. |
 
 ---
 
-## 11. Model Risk & Limitations
+## License
 
-| Risk Category | Description | Mitigation |
-|---|---|---|
-| **Data Risk** | Proprietary behavioral data may not generalize across banks or digital platforms | Out-of-portfolio validation required before deployment |
-| **Selection Bias** | Dataset excludes rejected applicants (reject inference problem) | Parceling / augmentation techniques recommended |
-| **Concept Drift** | Gen Z behavioral patterns evolve rapidly (app adoption, spending norms) | Monthly model monitoring with Population Stability Index (PSI) |
-| **Overfitting Risk** | XGBoost may memorize idiosyncratic patterns in small thin-file subsamples | L1/L2 regularization and cross-validation applied; periodic retraining required |
-| **Fairness Risk** | Behavioral features may proxy for socioeconomic status or regional digital infrastructure access | Fairness audit across geographic and income sub-groups recommended |
-| **Explainability Risk** | SHAP global explanations do not guarantee accurate local-level decision rationale | Local SHAP values provided per observation; model card documents known limitations |
-| **Regulatory Risk** | Alternative data usage in credit scoring is subject to evolving SBV guidance | Legal review of behavioral data sourcing and consent mechanisms is required |
+MIT — see `LICENSE`.
 
----
+## Suggested GitHub Topics
 
-## 12. Future Work
+`credit-risk` `survival-analysis` `ifrs9` `lifetime-pd` `random-survival-forest`
+`cox-proportional-hazards` `expected-credit-loss` `machine-learning`
+`quantitative-finance` `python`
 
-| Direction | Description | Priority |
-|---|---|---|
-| **Graph-based behavioral modeling** | Leverage network analysis of transaction counterparties to extract social financial signals | High |
-| **Temporal deep learning** | Apply LSTM or Transformer architectures to raw transaction sequences, bypassing manual feature engineering | Medium |
-| **Reject inference** | Implement parceling or fuzzy augmentation to address selection bias from rejected applicants | High |
-| **Multi-bank generalization** | Validate model performance on behavioral data from alternative sources (MoMo, ZaloPay) | Medium |
-| **IFRS 9 integration** | Extend the PD model to lifetime PD estimation using survival analysis, enabling ECL calculation under IFRS 9 | High |
-| **Fairness-aware modeling** | Incorporate fairness constraints (e.g., equalized odds) into the objective function | Medium |
-| **Production deployment** | Develop REST API via FastAPI + Docker containerization for real-time scoring | Low |
+## Portfolio Summary (for CV / LinkedIn)
 
----
-
-## 13. Research Team
-
-This project was conducted by undergraduate researchers at the **Faculty of Mathematics Economics, National Economics University (NEU), Hanoi, Vietnam**.
-
-| Name | Role | Contact |
-|---|---|---|
-| **Phạm Tiến Dũng** | Lead Researcher & Model Architect | [GitHub](https://github.com/[YOUR_USERNAME]) |
-| **Phạm Trường Phát** | Data Engineering & Feature Development | — |
-| **Phạm Thanh Huyền** | Model Evaluation & Business Analysis | — |
-
-**Advisor:** Faculty of Mathematical Economics, NEU Hanoi
-
----
-
-## 14. Citation
-
-If you use this work in your research, please cite:
-
-```bibtex
-@misc{pham2024hybridcredit,
-  author       = {Phạm Tiến Dũng and Phạm Trường Phát and Phạm Thanh Huyền},
-  title        = {Hybrid Credit Scoring for Gen Z Thin-File Customers in Vietnam:
-                  Integrating CIC Bureau Data with Digital Behavioral Signals via XGBoost},
-  year         = {2024},
-  institution  = {National Economics University, Hanoi, Vietnam},
-  note         = {Undergraduate Research Project, Faculty of Mathematical Economics},
-  url          = {https://github.com/[YOUR_USERNAME]/hybrid-credit-scoring-vietnam}
-}
-```
-
----
-
-## 15. License
-
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
-
-The license applies to the source code and documentation in this repository. The underlying proprietary banking dataset is **not** licensed for distribution. The synthetic data generator is provided for reproducibility purposes under the same MIT License.
-
----
-
-## References
-
-Berg, T., Burg, V., Gombović, A., & Puri, M. (2020). On the Rise of FinTechs: Credit Scoring Using Digital Footprints. *Review of Financial Studies*, 33(7), 2845–2897.
-
-Bjorkegren, D., & Grissen, D. (2020). Behavior Revealed in Mobile Phone Usage Predicts Loan Repayment. *World Bank Economic Review*, 34(3), 618–643.
-
-Brunner, M., Krahnen, J. P., & Weber, M. (2020). Information production in credit relationships. *Journal of Banking & Finance*, 26(10), 2127–2152.
-
-Chen, T., & Guestrin, C. (2016). XGBoost: A Scalable Tree Boosting System. *Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining*, 785–794.
-
-Lundberg, S. M., & Lee, S.-I. (2017). A Unified Approach to Interpreting Model Predictions. *Advances in Neural Information Processing Systems*, 30.
-
-Mester, L. J. (1997). What's the point of credit scoring? *Federal Reserve Bank of Philadelphia Business Review*, 3–16.
-
-Thomas, L. C. (2009). *Consumer Credit Models: Pricing, Profit, and Portfolios*. Oxford University Press.
-
-State Bank of Vietnam. (2021). Circular 11/2021/TT-NHNN on credit risk classification, appropriation, and use of provisions against credit risks in banking activities.
-
----
-
-*Last updated: 2024 | National Economics University, Hanoi, Vietnam*
+Built an end-to-end Lifetime PD research pipeline comparing Cox Proportional
+Hazards and Random Survival Forests on a synthetic 1,000-loan consumer
+portfolio, validating the proportional-hazards assumption, tuning RSF via
+grid search, and benchmarking both models with censoring-aware metrics
+(C-index, Integrated Brier Score, time-dependent AUC). Extended the survival
+output into a full IFRS 9 PD term structure, two-stage Expected Credit Loss
+calculation, and portfolio-level provisioning summary — demonstrating the
+complete path from statistical model to regulatory financial-reporting
+output. Stack: Python, `lifelines`, `scikit-survival`, `scikit-learn`,
+`pandas`, `matplotlib`.
