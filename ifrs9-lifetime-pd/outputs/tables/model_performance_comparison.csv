@@ -1,0 +1,3 @@
+Chỉ số đánh giá,Mô hình Cox PH,Mô hình Random Survival Forests (RSF)
+Concordance Index (C-index) ↑,0.7560495216657288,0.7398002250984805
+Integrated Brier Score (IBS) ↓,0.15948713162565575,0.1712728525645395
